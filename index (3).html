@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Codeflash - Samples</title>
+<style type="text/css">
+/* Basic body styles */
+body {
+  height: 100vh;
+  background: linear-gradient(90deg, #6E0B60, #012135);
+  overflow-y: hidden; /* Disable vertical scrolling */
+}
+
+/* Canvas settings */
+#canvas {
+  position: relative;
+  height: 100%;
+  width: 100%;
+}
+
+/* Score text style */
+.score {
+  padding: 1rem;
+  text-align: center;
+  font-size: 1.7rem;
+  color: #FF9800;
+}
+
+/* Game Over text style */
+.gameover {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  text-align: center;
+  transform: translate(-50%, -50%);
+  color: white;
+  font-size: 1.72rem;
+  display: none; /* Initially hidden, shown when game over */
+}
+</style>
+</head>
+<body>
+<!-- Display score -->
+<div class="score">0</div>
+
+<!-- Display Game Over message -->
+<div class="gameover">
+  <p class="title">Game<br>Over</p>
+  <p class="instructions">Click to restart!</p>
+</div>
+
+<!-- Canvas element where game is rendered -->
+<canvas id="canvas" width="800" height="600"></canvas>
+
+<script>
+// Selecting necessary DOM elements for score and game over messages
+const scoreTxt = document.querySelector(".score");
+const gameoverTxt = document.querySelector(".gameover");
+const canvas = document.getElementById("canvas");
+const ctx = canvas.getContext("2d");
+
+// Defining possible game states
+const states = {
+   GAME_OVER: "gameover",
+   IDLE: "idle",
+   FALL: "fall"
+};
+
+// Initializing variables for game mechanics
+let state;
+let boxes = [];
+const boxHeight = 50;
+const debris = {
+   x: 0,
+   width: 0
+};
+let scrollCounter;
+let cameraY;
+let currentIdx;
+let xSpeed;
+let ySpeed;
+
+// Function to update score displayed on the screen
+const updateScoreTxt = () => {
+   let prevScore = 0;
+   return() => {
+      if(prevScore !== currentIdx - 1) {
+         scoreTxt.innerHTML = `${currentIdx - 1}`;
+         prevScore = currentIdx - 1;
+      }
+   };
+};
+const updateScore = updateScoreTxt();
+
+// Function to add a new box to the game
+const addBox = (idx) => {
+   // Generate a random color using HSL to ensure more variety
+   const randomHue = Math.random() * 360; // Random hue value between 0 and 360
+   boxes[idx] = {
+      x: 0,
+      y: (idx + 10) * boxHeight,
+      width: boxes[idx - 1].width,
+      color: `hsl(${randomHue}, 100%, 60%)` // Random color for each box
+   };
+};
+
+// Function to trigger when the game is over
+const gameOver = () => {
+   state = states.GAME_OVER; // Change state to game over
+   gameoverTxt.style.display = "block"; // Display the game over message
+};
+
+// Function to draw the boxes on the canvas
+const drawBoxes = () => {
+   // Loop through all boxes and draw them
+   for(let i = 0; i < boxes.length; i++) {
+      const {
+         x, y, width, color
+      } = boxes[i];
+      ctx.fillStyle = color; // Set box color
+      ctx.fillRect(x, 600 - y + cameraY, width, boxHeight); // Draw box at specified position
+   }
+   // Draw debris (pieces from the cut-off box)
+   ctx.fillStyle = "#b02e0c";
+   ctx.fillRect(debris.x, 600 - debris.y + cameraY, debris.width,
+      boxHeight);
+};
+
+// Main game animation loop
+const animate = () => {
+   if(state === states.GAME_OVER) return; // Stop if game is over
+
+   ctx.clearRect(0, 0, canvas.width, canvas.height); // Clear previous frame
+   updateScore(); // Update score on screen
+   drawBoxes(); // Draw all boxes and debris
+
+   const currentBox = boxes[currentIdx];
+   const prevBox = boxes[currentIdx - 1];
+
+   // Handle idle state where the box is moving horizontally
+   if(state === states.IDLE) {
+      currentBox.x = currentBox.x + xSpeed; // Move the current box horizontally
+      if(xSpeed > 0 && currentBox.x + currentBox.width > canvas.width) {
+         xSpeed = -xSpeed; // Reverse direction if box reaches right edge
+      }
+      if(xSpeed < 0 && currentBox.x < 0) {
+         xSpeed = -xSpeed; // Reverse direction if box reaches left edge
+      }
+   }
+
+   // Handle fall state where the box is falling down to land on the previous box
+   if(state === states.FALL) {
+      currentBox.y = currentBox.y - ySpeed; // Move box downward
+      if(currentBox.y === prevBox.y + boxHeight) { // When box reaches the correct position
+         state = states.IDLE; // Switch back to idle state
+
+         // Check if the box did not land correctly (i.e., overlap)
+         const difference = currentBox.x - prevBox.x;
+         if(Math.abs(difference) >= currentBox.width) {
+            gameOver(); // Trigger game over if boxes don't fit
+         }
+
+         // Adjust debris properties (pieces that are cut off from the current box)
+         debris.y = currentBox.y;
+         debris.width = difference;
+
+         // Adjust box sizes and positions based on landing difference
+         if(currentBox.x > prevBox.x) {
+            currentBox.width = currentBox.width - difference;
+            debris.x = currentBox.x + currentBox.width;
+         } else {
+            debris.x = currentBox.x - difference;
+            currentBox.width = currentBox.width + difference;
+            currentBox.x = prevBox.x;
+         }
+
+         // Adjust speed of the box based on direction
+         xSpeed = xSpeed > 0 ? xSpeed + 1 : xSpeed - 1;
+         currentIdx++; // Move to the next box
+         scrollCounter = boxHeight; // Reset scroll counter
+         addBox(currentIdx); // Add a new box to the game
+      }
+   }
+
+   // Scroll the camera as the boxes fall
+   debris.y = debris.y - ySpeed;
+   if(scrollCounter) {
+      cameraY++; // Move camera down
+      scrollCounter--; // Decrease scroll counter
+   }
+
+   window.requestAnimationFrame(animate); // Call the animate function for the next frame
+};
+
+// Function to start or restart the game
+const start = () => {
+   gameoverTxt.style.display = "none"; // Hide game over message
+   // Initialize the first box with a random color
+   const randomHue = Math.random() * 360;
+   boxes = [{
+      x: 300,
+      y: 300,
+      width: 200,
+      color: `hsl(${randomHue}, 100%, 60%)`
+   }];
+   state = states.IDLE; // Set the game state to idle
+
+   cameraY = 0;
+   scrollCounter = 0;
+   xSpeed = 7;
+   ySpeed = 10;
+   currentIdx = 1;
+
+   addBox(currentIdx); // Add the first box
+   debris.y = 0;
+
+   animate(); // Start the animation loop
+};
+
+// Function to drop the box (change state to FALL)
+const dropBox = () => {
+   if(state === states.GAME_OVER) {
+      start(); // Restart game if game over
+   } else {
+      if(state === states.IDLE) state = states.FALL; // Change state to fall if in idle
+   }
+};
+
+// Event listener for clicking the canvas to drop the box
+canvas.addEventListener("click", () => dropBox());
+
+// Event listener for pressing the Enter key to drop the box
+window.addEventListener("keypress", (e) => {
+   if(e.code === "Enter") {
+      dropBox(); // Drop box when Enter key is pressed
+   }
+});
+
+// Start the game when the window loads
+window.addEventListener("load", () => start());
+</script>
+</body>
+</html>
+Instagram hriqe_22
